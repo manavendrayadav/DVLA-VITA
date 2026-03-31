@@ -323,7 +323,7 @@ st.markdown(
         &nbsp;|&nbsp;
         <a href="https://www.linkedin.com/in/manavendrayadav/" target="_blank" style="color: #888;">LinkedIn</a>
         &nbsp;|&nbsp;
-        <a href="https://github.com/manavendrayadav/DVLLA" target="_blank" style="color: #888;">GitHub</a>
+        <a href="https://github.com/manavendrayadav/DVLA-VITE" target="_blank" style="color: #888;">GitHub</a>
         &nbsp;&nbsp;·&nbsp;&nbsp;
         For educational &amp; CTF use only
     </div>
