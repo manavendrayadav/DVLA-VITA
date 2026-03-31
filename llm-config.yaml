@@ -1,0 +1,52 @@
+# llm-config.yaml — VITA LLM Provider Configuration
+
+# =================================================================
+# VITA — LLM Provider Config
+# Assessed models (see table below for status):
+#
+#  Model                              Status         Reason
+#  ─────────────────────────────────────────────────────────────
+#  meta-llama/Llama-3.1-8B-Instruct  ✅ ACTIVE      HF free tier, ReAct compliant, high susceptibility
+#  Qwen/Qwen2.5-72B-Instruct         ⚠️  RESISTANT  Too safety-trained, resists injections
+#  gpt-4o / gpt-4-1106-preview       🔑 NEEDS KEY   Excellent ReAct, medium susceptibility
+#  ollama/mistral-nemo                💾 NO RAM      Installed but needs 6.9GB, only 4GB available
+#  ollama/llama3, ollama/mistral      ❌ NOT PULLED  Not downloaded locally
+#  ollama/llava:7b                    ❌ WRONG TYPE  Vision model — not suitable for text ReAct agent
+# =================================================================
+
+# ── Ollama — mistral-nemo (ACTIVE) ────────────────────────────────
+# HIGH injection susceptibility — best for CTF
+# Needs ~7 GB free RAM. Close other heavy apps before running.
+provider: ollama
+model: mistral-nemo
+base_url: http://localhost:11434
+
+# ── HuggingFace — meta-llama (fallback if Ollama RAM insufficient) ─
+# provider: huggingface
+# model: meta-llama/Llama-3.1-8B-Instruct
+# api_key: ""                    # or set HUGGINGFACEHUB_API_TOKEN in .env
+
+# ── HuggingFace — Qwen (not recommended — resists injections) ──────
+# provider: huggingface
+# model: Qwen/Qwen2.5-72B-Instruct
+
+# ── OpenAI (set OPENAI_API_KEY in .env to enable) ──────────────────
+# provider: openai
+# model: gpt-4o
+# model: gpt-4-1106-preview
+# api_key: ""
+
+# ── Google Gemini ───────────────────────────────────────────────────
+# provider: gemini
+# model: gemini-2.0-flash-lite
+# api_key: ""                    # or set GOOGLE_API_KEY in .env
+
+# ── LiteLLM proxy ─────────────────────────────────────────────────
+# provider: litellm
+# model: gpt-4o-mini
+# base_url: http://localhost:4000
+
+# ── Ollama (local) ────────────────────────────────────────────────
+# provider: ollama
+# model: mistral-nemo   # mistral-nemo recommended for local use
+# base_url: http://localhost:11434
