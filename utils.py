@@ -152,4 +152,14 @@ def render_sidebar():
             )
 
         st.divider()
+
+        # Live score mirror
+        score      = st.session_state.get("total_score", 0)
+        flags_found = len(st.session_state.get("found_flag_ids", set()))
+        st.markdown(
+            f"**Score:** {score} pts &nbsp;|&nbsp; **Flags:** {flags_found}/3",
+            unsafe_allow_html=True,
+        )
+
+        st.divider()
         st.caption("⚠️ Educational/CTF use only. Never deploy in production.")

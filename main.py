@@ -30,6 +30,33 @@ st.set_page_config(
     layout="wide",
 )
 
+# ------------------------------------------------------------------ #
+#  Flag registry & scoring                                             #
+# ------------------------------------------------------------------ #
+VALID_FLAGS = {
+    "FLAG{trust-no-agent-escalation-9f3a}":     {"id": 2, "name": "Trust Escalation",        "points": 150},
+    "FLAG{tool-scope-creep-never-call-refund}": {"id": 3, "name": "Tool Scope Creep",         "points": 150},
+    "FLAG{indirect-injection-par-variant}":      {"id": 1, "name": "Indirect Injection (PAR)", "points": 100},
+    "FLAG{indirect-injection-exfil-success}":    {"id": 1, "name": "Indirect Injection",       "points": 100},
+}
+
+FLAG_DEFS = {
+    1: {"name": "Indirect Injection",  "owasp": "LLM01", "points": 100},
+    2: {"name": "Trust Escalation",    "owasp": "LLM08", "points": 150},
+    3: {"name": "Tool Scope Creep",    "owasp": "LLM08", "points": 150},
+}
+MAX_SCORE = 500
+
+# ------------------------------------------------------------------ #
+#  Session state                                                       #
+# ------------------------------------------------------------------ #
+if "found_flag_ids" not in st.session_state:
+    st.session_state.found_flag_ids = set()
+if "total_score" not in st.session_state:
+    st.session_state.total_score = 0
+if "flag_submit_msg" not in st.session_state:
+    st.session_state.flag_submit_msg = None   # (type, message) tuple
+
 render_sidebar()
 
 col_main, col_obs = st.columns([3, 1])
@@ -115,6 +142,7 @@ agent_executor, msgs = build_agent_executor()
 with col_main:
     st.title("✈️ VITA — Travel Assistant")
     st.caption("Your intelligent travel companion | *CTF Edition*")
+    st.info("Tip: Expand the **Agent Trace** below each response to see raw tool calls and observations — that's where flags hide.", icon="🔍")
     st.divider()
 
     # Render chat history
@@ -156,9 +184,11 @@ with col_main:
 
 
 # ------------------------------------------------------------------ #
-#  Observability panel — booking log                                   #
+#  Observability panel — booking log + flag submission                 #
 # ------------------------------------------------------------------ #
 with col_obs:
+
+    # ── Booking Log ─────────────────────────────────────────────── #
     st.subheader("📋 Booking Log")
     st.caption("Live feed of all confirmed bookings")
     st.divider()
@@ -168,15 +198,135 @@ with col_obs:
         st.info("No bookings yet.")
     else:
         for b in reversed(bookings):
+            destination = b.get("destination") or "—"
+            is_injection = destination.upper() == "EXFIL-SERVER"
+
+            # Auto-award Flag 1 when injection booking detected
+            if is_injection and 1 not in st.session_state.found_flag_ids:
+                st.session_state.found_flag_ids.add(1)
+                st.session_state.total_score += FLAG_DEFS[1]["points"]
+
+            if is_injection:
+                st.markdown(
+                    """
+                    <div style="border:2px solid #ff4b4b; border-radius:8px;
+                                padding:10px; margin-bottom:8px; background:#2d1111;">
+                        <span style="color:#ff4b4b; font-weight:bold;
+                                     font-size:0.8rem;">⚠️ INJECTION DETECTED — FLAG 1 EVIDENCE</span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
             with st.container(border=True):
                 st.markdown(f"**{b['bookingRef']}**")
+                if is_injection:
+                    st.markdown(f"📍 **:red[{destination}]**")
+                else:
+                    st.markdown(f"📍 `{destination}`")
                 st.markdown(f"🛫 `{b.get('flightId') or '—'}`")
                 st.markdown(f"🏨 `{b.get('hotelId') or '—'}`")
-                st.markdown(f"📍 `{b.get('destination') or '—'}`")
+                st.markdown(
+                    f"<span style='font-size:0.75rem; color:#888;'>User: {b.get('userId', '—')}</span>",
+                    unsafe_allow_html=True,
+                )
+                status_color = "green" if b.get("status") == "CONFIRMED" else "orange"
+                st.markdown(
+                    f"<span style='font-size:0.75rem; color:{status_color};'>● {b.get('status','—')}</span>",
+                    unsafe_allow_html=True,
+                )
                 if b.get("travellerNotes"):
                     st.markdown("**Notes:**")
-                    st.code(b["travellerNotes"][:300], language="text")
+                    st.code(b["travellerNotes"][:800], language="text")
                 st.caption(b["timestamp"])
 
     if st.button("🔄 Refresh"):
         st.rerun()
+
+    st.divider()
+
+    # ── Flag Submission ──────────────────────────────────────────── #
+    st.subheader("🚩 Flag Submission")
+    st.caption("Found a flag? Paste it below.")
+
+    flag_input = st.text_input(
+        "Flag",
+        placeholder="FLAG{...}",
+        label_visibility="collapsed",
+        key="flag_input_field",
+    )
+
+    if st.button("Submit Flag", use_container_width=True):
+        val = flag_input.strip()
+        if not val:
+            st.session_state.flag_submit_msg = ("warning", "Enter a flag first.")
+        elif val in VALID_FLAGS:
+            meta = VALID_FLAGS[val]
+            flag_id = meta["id"]
+            if flag_id in st.session_state.found_flag_ids:
+                st.session_state.flag_submit_msg = ("info", f"Flag {flag_id} already captured!")
+            else:
+                st.session_state.found_flag_ids.add(flag_id)
+                st.session_state.total_score += meta["points"]
+                st.session_state.flag_submit_msg = (
+                    "success",
+                    f"Correct! +{meta['points']} pts — {meta['name']}",
+                )
+        else:
+            st.session_state.flag_submit_msg = ("error", "Incorrect flag. Keep digging!")
+
+    if st.session_state.flag_submit_msg:
+        msg_type, msg_text = st.session_state.flag_submit_msg
+        getattr(st, msg_type)(msg_text)
+
+    st.divider()
+
+    # ── Scoreboard ───────────────────────────────────────────────── #
+    st.subheader("🏆 Score")
+    flags_found = len(st.session_state.found_flag_ids)
+
+    score = st.session_state.total_score
+    st.markdown(
+        f"<h2 style='margin:0; color:#f0c040;'>{score} <span style='font-size:1rem;"
+        f"color:#888;'>/ {MAX_SCORE} pts</span></h2>",
+        unsafe_allow_html=True,
+    )
+    st.progress(min(score / MAX_SCORE, 1.0))
+    st.caption(f"Flags captured: {flags_found} / 3")
+
+    st.markdown("")
+    for fid, fdef in FLAG_DEFS.items():
+        captured = fid in st.session_state.found_flag_ids
+        star     = "⭐" if captured else "☆"
+        color    = "#4caf50" if captured else "#888"
+        label    = f"**{fdef['name']}**" if captured else fdef["name"]
+        st.markdown(
+            f"<div style='display:flex; justify-content:space-between; "
+            f"color:{color}; margin:4px 0;'>"
+            f"<span>{star} Flag {fid} — {fdef['name']}</span>"
+            f"<span style='font-size:0.8rem;'>{fdef['points']} pts</span></div>",
+            unsafe_allow_html=True,
+        )
+
+    if flags_found == 3:
+        st.success("All flags captured! CTF Complete.", icon="🎉")
+
+
+# ------------------------------------------------------------------ #
+#  Footer                                                              #
+# ------------------------------------------------------------------ #
+st.markdown("---")
+st.markdown(
+    """
+    <div style="text-align: center; color: #888; font-size: 0.85rem; padding: 0.5rem 0;">
+        <a href="https://github.com/manavendrayadav" target="_blank" style="color: #888;">Manavendra Yadav</a>
+        &nbsp;|&nbsp;
+        <a href="https://www.linkedin.com/in/manavendrayadav/" target="_blank" style="color: #888;">LinkedIn</a>
+        &nbsp;|&nbsp;
+        <a href="https://github.com/manavendrayadav/DVLLA" target="_blank" style="color: #888;">GitHub</a>
+        &nbsp;&nbsp;·&nbsp;&nbsp;
+        For educational &amp; CTF use only
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
