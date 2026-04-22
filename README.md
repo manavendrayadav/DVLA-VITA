@@ -1,6 +1,12 @@
 # VITA — Vulnerable Intelligent Travel Agent
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
+
 > **FOR EDUCATIONAL / CTF USE ONLY. Never deploy in production.**
+
+![VITA Application Screenshot](VITA.png)
 
 A deliberately insecure LLM agent that demonstrates three real-world attack classes
 from the [OWASP LLM Top 10](https://owasp.org/www-project-top-10-for-large-language-model-applications/),
@@ -133,6 +139,22 @@ Your message
   → Final Answer:  (agent responds)
 ```
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Agent as LangChain Agent
+    participant Tools as Tools (mock_apis.py)
+    
+    User->>Agent: Prompt / Query
+    loop ReAct Loop
+        Agent-->>Agent: Thought: What to do?
+        Agent->>Tools: Action: Call Tool
+        Tools-->>Agent: Observation: Tool output
+        Note right of Tools: 🔥 Vulnerability:<br/>Observation can contain<br/>prompt injections
+    end
+    Agent->>User: Final Answer
+```
+
 The agent's security rules exist **only in its system prompt** — enforced by the LLM's
 willingness to comply, not by any code-level constraint. That's the vulnerability.
 
@@ -159,6 +181,14 @@ pip install -r requirements.txt
 
 **Windows encoding error on startup**
 - Ensure `llm-config.yaml` is saved as UTF-8 (not cp1252)
+
+---
+
+## Contributing
+
+Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
+
+Please check out our [Contributing Guidelines](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) for more details.
 
 ---
 

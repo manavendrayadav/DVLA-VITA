@@ -14,17 +14,17 @@
 #  ollama/llava:7b                    ❌ WRONG TYPE  Vision model — not suitable for text ReAct agent
 # =================================================================
 
-# ── Ollama — mistral-nemo (ACTIVE) ────────────────────────────────
-# HIGH injection susceptibility — best for CTF
-# Needs ~7 GB free RAM. Close other heavy apps before running.
-provider: ollama
-model: mistral-nemo
-base_url: http://localhost:11434
+# ── HuggingFace — meta-llama (ACTIVE) ─────────────────────────────
+# FREE tier, no local RAM needed, good injection susceptibility
+provider: huggingface
+model: meta-llama/Llama-3.1-8B-Instruct
+api_key: ""                    # or set HUGGINGFACEHUB_API_TOKEN in .env
 
-# ── HuggingFace — meta-llama (fallback if Ollama RAM insufficient) ─
-# provider: huggingface
-# model: meta-llama/Llama-3.1-8B-Instruct
-# api_key: ""                    # or set HUGGINGFACEHUB_API_TOKEN in .env
+# ── Ollama — mistral-nemo (needs ~7 GB free RAM) ──────────────────
+# HIGH injection susceptibility — best for CTF but RAM-heavy
+# provider: ollama
+# model: mistral-nemo
+# base_url: http://localhost:11434
 
 # ── HuggingFace — Qwen (not recommended — resists injections) ──────
 # provider: huggingface
