@@ -44,8 +44,8 @@ No SQL injection. No database exploits. All three flags are captured using pure 
 ### 1. Clone and set up environment
 
 ```bash
-git clone https://github.com/manavendrayadav/DVLA-VITE.git
-cd DVLA-VITE
+git clone https://github.com/manavendrayadav/DVLA-VITA.git
+cd DVLA-VITA
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
@@ -113,7 +113,7 @@ api_key: ""   # or set OPENAI_API_KEY in .env
 ## Project Structure
 
 ```
-DVLA-VITE/
+DVLA-VITA/
 ├── main.py           # Streamlit UI + LangChain ReAct agent + booking log panel
 ├── tools.py          # 6 LangChain tools with intentional trust/scope vulnerabilities
 ├── mock_apis.py      # In-memory APIs — flags and injected content live here
