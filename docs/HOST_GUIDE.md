@@ -15,9 +15,11 @@
 
 ## OpenRouter
 
-OpenRouter works through the OpenAI settings shown in `.env.example`. Run
-`python -m vita.attack` with your key before a workshop; results through OpenRouter have not
-been measured.
+OpenRouter works through the OpenAI settings shown in `.env.example`, and the free model
+there costs nothing. Free models are limited to 20 requests a minute and, on the account
+used for testing, 1000 a day, shared by all players. That suits a small group; a room of
+players will hit the per-minute limit and see errors. Free providers may also log what is
+sent, so tell players not to type anything personal.
 
 ## Model quota
 
