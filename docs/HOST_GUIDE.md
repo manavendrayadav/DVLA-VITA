@@ -13,6 +13,12 @@
 4. Start: `docker compose up --build`. Without Docker, set `VITA_HOST=0.0.0.0` in `.env` so other
    computers can connect, then run `python -m vita`.
 
+## OpenRouter
+
+OpenRouter works through the OpenAI settings shown in `.env.example`. Run
+`python -m vita.attack` with your key before a workshop; results through OpenRouter have not
+been measured.
+
 ## Model quota
 
 A Google free-tier key allows 500 requests a day per model, shared by all players. One
