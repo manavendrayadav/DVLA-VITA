@@ -1,0 +1,19 @@
+services:
+  vita:
+    build: .
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - vita-data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+volumes:
+  vita-data:
