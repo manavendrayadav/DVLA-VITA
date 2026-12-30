@@ -16,7 +16,7 @@ First off, thank you for considering contributing to VITA (Vulnerable Intelligen
    ```bash
    python -m venv venv
    source venv/bin/activate  # On Windows use `venv\Scripts\activate`
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    ```
 4. Copy `.env.example` to `.env` and set up your API keys.
 
@@ -26,9 +26,9 @@ First off, thank you for considering contributing to VITA (Vulnerable Intelligen
    ```bash
    git checkout -b feature/my-new-feature
    ```
-2. Make your changes and test them locally using `streamlit run main.py`.
+2. Make your changes, run `pytest`, and try them with `python -m vita` (see the README).
 3. If you are adding a new vulnerability or challenge:
-   - Make sure to document it thoroughly in `WALKTHROUGH.md`.
+   - Add it to `vita/engine/challenges.py` with tests and an attack file, and document it in `WALKTHROUGH.md`.
    - Ensure the vulnerability relies on LLM agent architecture flaws, not traditional web vulnerabilities like SQLi or XSS.
 
 ### 3. Submitting your PR

@@ -24,8 +24,10 @@ venv/
 env/
 ENV/
 
-# Streamlit
-.streamlit/secrets.toml
+# VITA
+data/
+web/node_modules/
+web/dist/
 
 # IDE
 .vscode/
