@@ -9,8 +9,8 @@ First off, thank you for considering contributing to VITA (Vulnerable Intelligen
 1. Fork the repository on GitHub.
 2. Clone your fork locally:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/DVLA-VITE.git
-   cd DVLA-VITE
+   git clone https://github.com/YOUR_USERNAME/DVLA-VITA.git
+   cd DVLA-VITA
    ```
 3. Create a virtual environment and install dependencies:
    ```bash
