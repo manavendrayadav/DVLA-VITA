@@ -26,7 +26,7 @@ can be replayed with its defense switched on. Solutions are in
 ## Run a workshop
 
 ```bash
-cp .env.example .env    # add a model and its key
+cp .env.example .env    # add a model and its key; VITA_BIND=0.0.0.0 to let players in
 docker compose up --build
 ```
 

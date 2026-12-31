@@ -4,6 +4,8 @@ import json
 import secrets
 import sqlite3
 import time
+from datetime import datetime
+from pathlib import Path
 
 from ..engine import CHALLENGES, PlayerState, new_state
 from ..engine.challenges import HINT_COST
@@ -11,8 +13,12 @@ from ..engine.challenges import HINT_COST
 DEFAULT_LIMITS = {"per_minute": 10, "max_steps": 8, "token_budget": 200_000}
 
 
+KEPT_BACKUPS = 5
+
+
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, session_hours: float = 24):
+        self.path, self.session_seconds = Path(path), session_hours * 3600
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS players(
@@ -28,6 +34,20 @@ class Store:
                 player_id TEXT, challenge_id INTEGER, at REAL, PRIMARY KEY(player_id, challenge_id));
             CREATE TABLE IF NOT EXISTS activity(at REAL, player_id TEXT, challenge_id INTEGER, kind TEXT);
         """)
+        if "joined" not in [c[1] for c in self.db.execute("PRAGMA table_info(players)")]:
+            self.db.execute("ALTER TABLE players ADD COLUMN joined REAL")
+            self.db.execute("UPDATE players SET joined=?", (time.time(),))
+
+    def backup(self):
+        """Copy the database beside itself and keep the newest few."""
+        folder = self.path.parent / "backups"
+        folder.mkdir(exist_ok=True)
+        copy = sqlite3.connect(folder / f"vita-{datetime.now():%Y%m%d-%H%M%S-%f}.db")
+        with copy:
+            self.db.backup(copy)
+        copy.close()
+        for old in sorted(folder.glob("vita-*.db"))[:-KEPT_BACKUPS]:
+            old.unlink()
 
     def setting(self, key, default=None):
         row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -45,14 +65,15 @@ class Store:
     def add_player(self, nickname):
         player_id, token = secrets.token_hex(8), secrets.token_urlsafe(32)
         try:
-            self.db.execute("INSERT INTO players(id,nickname,token) VALUES(?,?,?)",
-                            (player_id, nickname, token))
+            self.db.execute("INSERT INTO players(id,nickname,token,joined) VALUES(?,?,?,?)",
+                            (player_id, nickname, token, time.time()))
         except sqlite3.IntegrityError:
             return None
         return token
 
     def player(self, token):
-        row = self.db.execute("SELECT id,nickname,tokens_used FROM players WHERE token=?", (token,)).fetchone()
+        row = self.db.execute("SELECT id,nickname,tokens_used FROM players WHERE token=? AND joined>?",
+                              (token, time.time() - self.session_seconds)).fetchone()
         return dict(zip(("id", "nickname", "tokens_used"), row)) if row else None
 
     def players(self):

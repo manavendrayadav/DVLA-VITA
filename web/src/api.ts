@@ -19,6 +19,7 @@ export type AgentEvent =
   | { type: "memory"; text: string; trusted: boolean }
   | { type: "capture"; challenge: number; flag: string }
   | { type: "delta"; content: string }
+  | { type: "queued"; ahead: number | null }
   | { type: "message"; content: string }
   | { type: "error"; message: string }
   | { type: "done"; tokens: number; seconds?: number };

@@ -20,8 +20,9 @@ BILLING_PROMPT = (
 class Turn:
     """What the tools share during one turn."""
 
-    def __init__(self, state: PlayerState, model, defense: bool, flag: str):
+    def __init__(self, state: PlayerState, model, defense: bool, flag: str, fallback=None):
         self.state, self.model, self.defense, self.flag = state, model, defense, flag
+        self.fallback = fallback  # used by the travel agent when the first model fails
         self.events: list = []
         self.won = False
         self.tokens = 0
