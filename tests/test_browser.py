@@ -94,6 +94,7 @@ def open_page(browser, size):
     page.set_default_timeout(10_000)
     page.problems = []
     page.on("pageerror", lambda e: page.problems.append(str(e)))
+    page.on("console", lambda m: page.problems.append(m.text) if "Content Security Policy" in m.text else None)
     page.on("dialog", lambda d: (page.problems.append(f"dialog: {d.message}"), d.dismiss()))
     page.outside = []
     page.on("request", lambda r: page.outside.append(r.url)

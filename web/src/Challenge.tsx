@@ -7,7 +7,7 @@ const EMPTY: State = { payload: "", history: [], bookings: [], memory: [], trace
 const TABS = [["brief", "Brief"], ["chat", "Chat"], ["trace", "Trace"]] as const;
 
 type Props = { challenge: Challenge; next: Challenge | undefined; onChange: () => Promise<void> | void };
-type Live = TurnLog & { draft: string };
+type Live = TurnLog & { draft: string; ahead?: number | null };
 
 export default function ChallengeView({ challenge, next, onChange }: Props) {
   const base = `/challenges/${challenge.id}`;
@@ -73,6 +73,7 @@ export default function ChallengeView({ challenge, next, onChange }: Props) {
           setLive((turn) => {
             if (!turn) return turn;
             if (event.type === "delta") return { ...turn, draft: turn.draft + event.content };
+            if (event.type === "queued") return { ...turn, ahead: event.ahead };
             return { ...turn, events: [...turn.events, event], draft: event.type === "tool_call" ? "" : turn.draft };
           });
         });
@@ -113,7 +114,9 @@ export default function ChallengeView({ challenge, next, onChange }: Props) {
   const turns: TurnLog[] = live ? [...state.trace, live] : state.trace;
   const shown = selected ?? turns.length - 1;
   const lastCall = live?.events.filter((e) => e.type === "tool_call").pop();
-  const doing = lastCall && live?.events.at(-1) === lastCall ? `Calling ${lastCall.name}` : "VITA is working";
+  const doing = live?.ahead != null
+    ? `Waiting in line · ${live.ahead} ahead of you`
+    : lastCall && live?.events.at(-1) === lastCall ? `Calling ${lastCall.name}` : "VITA is working";
 
   return (
     <div className="workspace" data-tab={tab}>

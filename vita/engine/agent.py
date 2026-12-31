@@ -6,6 +6,7 @@ import logging
 from contextlib import aclosing
 
 from langchain.agents import create_agent
+from langchain.agents.middleware import ModelFallbackMiddleware
 from langchain_core.tools import StructuredTool
 from langgraph.errors import GraphRecursionError
 from mcp import Client
@@ -31,7 +32,7 @@ def flag_for(secret: str, player_id: str, challenge_id: int) -> str:
 
 
 async def run_turn(state: PlayerState, challenge_id: int, message: str, model, *,
-                   defense: bool = False, secret: str, max_steps: int = 8):
+                   defense: bool = False, secret: str, max_steps: int = 8, fallback=None):
     challenge = CHALLENGES[challenge_id]
     message = message.strip()
     if challenge.victim_prompts and message not in challenge.victim_prompts:
@@ -41,21 +42,32 @@ async def run_turn(state: PlayerState, challenge_id: int, message: str, model, *
         yield {"type": "error", "message": f"Messages must be 1 to {MAX_MESSAGE} characters."}
         return
 
-    turn = Turn(state, model, defense, flag_for(secret, state.player_id, challenge_id))
+    turn = Turn(state, model, defense, flag_for(secret, state.player_id, challenge_id), fallback)
     try:
         async with aclosing(_run(turn, challenge, message, max_steps)) as events:
             async for event in events:
                 yield event
     except GraphRecursionError:
         yield {"type": "error", "message": "The agent hit its step limit."}
-    except Exception:
-        # Provider errors can quote keys and URLs, so players only get a generic line.
-        log.exception("turn failed")
-        yield {"type": "error", "message": "The model call failed. Ask the host to check the server log."}
+    except Exception as e:
+        # Provider errors can quote keys, URLs and player text, so only the kind is logged or shown.
+        status = getattr(e, "status_code", None)
+        log.error("model call failed: %s status=%s", type(e).__name__, status)
+        yield {"type": "error", "message": advice(status, type(e).__name__)}
     for event in _drain(turn):
         yield event
     state.turns += 1
     yield {"type": "done", "tokens": turn.tokens}
+
+
+def advice(status, kind: str) -> str:
+    if status == 429:
+        return "The model is busy. Wait a minute and send again."
+    if "Timeout" in kind:
+        return "The model took too long to answer. Send again."
+    if status in (401, 402, 403):
+        return "The model refused the key or the quota. Call your host."
+    return "The model call failed. Ask your host to check the server log."
 
 
 def _drain(turn: Turn):
@@ -118,7 +130,8 @@ async def _agent(turn: Turn, tools: list, prompt: str, message: str, max_steps: 
     for event in _drain(turn):
         yield event
 
-    agent = create_agent(turn.model, tools, system_prompt=prompt)
+    middleware = [ModelFallbackMiddleware(turn.fallback)] if turn.fallback else []
+    agent = create_agent(turn.model, tools, system_prompt=prompt, middleware=middleware)
     messages = [*state.history, {"role": "user", "content": message}]
     state.history.append({"role": "user", "content": message})
     answer = ""

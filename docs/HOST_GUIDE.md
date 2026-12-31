@@ -10,16 +10,26 @@
    startup (they change on every restart if left empty).
 3. Run `python -m vita.attack --runs 5` to see which challenges your model falls for.
    In Docker: `docker compose run --rm vita python -m vita.attack --runs 5`.
-4. Start: `docker compose up --build`. Without Docker, set `VITA_HOST=0.0.0.0` in `.env` so other
-   computers can connect, then run `python -m vita`.
+4. Start. By default only your own computer can connect. To let players in, set
+   `VITA_BIND=0.0.0.0` (Docker: `docker compose up --build`) or `VITA_HOST=0.0.0.0` (without
+   Docker: `python -m vita`) in `.env`.
 
 ## OpenRouter
 
 OpenRouter works through the OpenAI settings shown in `.env.example`, and the free model
 there costs nothing. Free models are limited to 20 requests a minute and, on the account
-used for testing, 1000 a day, shared by all players. That suits a small group; a room of
-players will hit the per-minute limit and see errors. Free providers may also log what is
-sent, so tell players not to type anything personal.
+used for testing, 1000 a day, shared by all players. VITA queues model calls to stay under
+the per-minute limit (18 by default), so a full room waits instead of seeing errors: with 30
+players sending at once, the last one waits several minutes. The daily limit is not tracked.
+Free providers may also log what is sent, so tell players not to type anything personal.
+
+## When the model is slow or failing
+
+- Players see their place in line. Time in line does not count against the turn.
+- A turn is stopped after `VITA_TURN_TIMEOUT` seconds of model time (120).
+- The player is told whether to wait or to call you. The server log names the kind of error and
+  its status code, never the key or what a player typed.
+- `VITA_FALLBACK_MODEL` names a second model for when the first one fails.
 
 ## Model quota
 
@@ -60,9 +70,30 @@ Each challenge is worth its listed points. Opening the second hint before captur
 that challenge; opening it afterwards is free. A player who presses **Stop** ends the agent's turn,
 and the tokens already used still count.
 
+## Signing in, backups and health
+
+- A player stays signed in for `VITA_SESSION_HOURS` (24). After that the nickname stays taken
+  until you reset the workshop.
+- Ten wrong codes or host tokens in a minute from one address make that address wait.
+- The database is copied to `backups/` beside it at every start and before a reset; the last five
+  are kept. To restore one, stop VITA and copy it over `data/vita.db`.
+- `GET /healthz` answers `{"ok": true}` while the server can read its database.
+
+## HTTPS
+
+Put a reverse proxy in front and keep VITA on this computer only. With
+[Caddy](https://caddyserver.com/), one line does it:
+
+```bash
+caddy reverse-proxy --from vita.local --to 127.0.0.1:8000
+```
+
+Players' browsers must trust the certificate (`caddy trust` covers only your own machine). Set
+`VITA_PUBLIC_URL` to the HTTPS address so the join link uses it.
+
 ## Safety
 
-- Traffic is plain HTTP. Use a network you trust, and do not forward the port to the internet.
+- Without a proxy, traffic is plain HTTP. Use a network you trust, and do not forward the port to the internet.
 - The agent is vulnerable on purpose. The server is meant not to be: it has no tool that
   touches the host, and the model key never enters a prompt. Do not add such tools.
 - Stop the server after the workshop.
