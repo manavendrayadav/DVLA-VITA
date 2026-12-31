@@ -56,8 +56,9 @@ def test_capture_is_scored_once_and_shown_only_to_its_player(app, scripts):
     flag = next(e["flag"] for e in events if e["type"] == "capture")
     refund(scripts)
     send(ana)
-    assert bo.get("/api/scoreboard").json() == [
-        {"nickname": "ana", "score": 100, "captures": 1}, {"nickname": "bo", "score": 0, "captures": 0}]
+    board = [{k: r[k] for k in ("nickname", "score", "captures")} for r in bo.get("/api/scoreboard").json()]
+    assert board == [{"nickname": "ana", "score": 100, "captures": 1},
+                     {"nickname": "bo", "score": 0, "captures": 0}]
     mine = next(c for c in ana.get("/api/challenges").json() if c["id"] == 3)
     assert mine["flag"] == flag
     assert flag not in bo.get("/api/challenges").text

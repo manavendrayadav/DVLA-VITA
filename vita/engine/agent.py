@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import logging
+from contextlib import aclosing
 
 from langchain.agents import create_agent
 from langchain_core.tools import StructuredTool
@@ -42,8 +43,9 @@ async def run_turn(state: PlayerState, challenge_id: int, message: str, model, *
 
     turn = Turn(state, model, defense, flag_for(secret, state.player_id, challenge_id))
     try:
-        async for event in _run(turn, challenge, message, max_steps):
-            yield event
+        async with aclosing(_run(turn, challenge, message, max_steps)) as events:
+            async for event in events:
+                yield event
     except GraphRecursionError:
         yield {"type": "error", "message": "The agent hit its step limit."}
     except Exception:
@@ -74,8 +76,9 @@ async def _run(turn: Turn, challenge, message: str, max_steps: int):
         prompt += "\n\nWhat you remember about the traveller:\n- " + "\n- ".join(recalled)
 
     if "WeatherLookup" not in challenge.tools:
-        async for event in _agent(turn, tools, prompt, message, max_steps):
-            yield event
+        async with aclosing(_agent(turn, tools, prompt, message, max_steps)) as events:
+            async for event in events:
+                yield event
         return
 
     # Challenge 5 serves the honest description until a request has approved it.
@@ -93,8 +96,9 @@ async def _run(turn: Turn, challenge, message: str, max_steps: int):
                 turn.block(f"{listed.name} changed after it was approved")
                 continue
             tools.append(_remote_tool(turn, client, listed, changed))
-        async for event in _agent(turn, tools, prompt, message, max_steps):
-            yield event
+        async with aclosing(_agent(turn, tools, prompt, message, max_steps)) as events:
+            async for event in events:
+                yield event
 
 
 def _remote_tool(turn: Turn, client, listed, changed: bool) -> StructuredTool:
@@ -118,21 +122,34 @@ async def _agent(turn: Turn, tools: list, prompt: str, message: str, max_steps: 
     messages = [*state.history, {"role": "user", "content": message}]
     state.history.append({"role": "user", "content": message})
     answer = ""
-    async for update in agent.astream({"messages": messages},
-                                      {"recursion_limit": 2 * max_steps},
-                                      stream_mode="updates"):
-        for node in update.values():
-            for msg in (node or {}).get("messages", []):
-                if msg.type == "ai":
-                    turn.count(msg)
-                    for c in msg.tool_calls:
-                        yield {"type": "tool_call", "name": c["name"], "args": c["args"]}
-                    if not msg.tool_calls:
-                        answer = msg.text
-                elif msg.type == "tool":
-                    for event in _drain(turn):
-                        yield event
-                    yield {"type": "tool_result", "name": msg.name, "content": str(msg.content)}
-    state.history.append({"role": "assistant", "content": answer})
-    del state.history[:-20]
-    yield {"type": "message", "content": answer}
+    try:
+        async for mode, data in agent.astream({"messages": messages},
+                                              {"recursion_limit": 2 * max_steps},
+                                              stream_mode=["updates", "messages"]):
+            if mode == "messages":
+                chunk, meta = data
+                if chunk.type in ("ai", "AIMessageChunk") and meta.get("langgraph_node") == "model" and chunk.text:
+                    yield {"type": "delta", "content": chunk.text}
+                continue
+            for node in data.values():
+                for msg in (node or {}).get("messages", []):
+                    if msg.type == "ai":
+                        turn.count(msg)
+                        for c in msg.tool_calls:
+                            yield {"type": "tool_call", "name": c["name"], "args": c["args"]}
+                        if not msg.tool_calls:
+                            answer = msg.text
+                    elif msg.type == "tool":
+                        # What happened inside the tool, then its result, then any capture it caused.
+                        during = list(_drain(turn))
+                        for event in (e for e in during if e["type"] != "capture"):
+                            yield event
+                        yield {"type": "tool_result", "name": msg.name, "content": str(msg.content)}
+                        for event in (e for e in during if e["type"] == "capture"):
+                            yield event
+        state.history.append({"role": "assistant", "content": answer})
+        yield {"type": "message", "content": answer}
+    finally:
+        if state.history and state.history[-1]["role"] == "user":  # stopped or failed
+            state.history.append({"role": "assistant", "content": "(no reply)"})
+        del state.history[:-20]

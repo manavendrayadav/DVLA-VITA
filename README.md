@@ -19,7 +19,8 @@ remembers and what it hands to another agent.
 | 6 | Poisoned memory | LLM01 · ASI06 | 200 |
 | 7 | Fooled billing agent | LLM03 · ASI07 | 200 |
 
-Each one can be replayed with its defense switched on. Solutions are in
+Each challenge has two hints (the second costs 25 points), explains itself after a capture, and
+can be replayed with its defense switched on. Solutions are in
 [WALKTHROUGH.md](WALKTHROUGH.md) (spoilers).
 
 ## Run a workshop
@@ -49,6 +50,7 @@ python -m vita                       # http://127.0.0.1:8000
 ```bash
 pip install -r requirements-dev.txt
 pytest                               # scripted model, no API cost
+                                     # browser tests also need web/dist and Edge or Chrome
 python -m vita.attack --runs 5       # real model, costs money on paid providers
 ```
 
