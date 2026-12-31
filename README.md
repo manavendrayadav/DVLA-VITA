@@ -69,7 +69,7 @@ python -m vita                       # http://127.0.0.1:8000
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     browser["Player and host browsers<br/>React"] <-->|HTTP and live events| api["API server<br/>FastAPI: sign-in, limits, queue"]
     api <--> db[("SQLite<br/>players, scores, chats")]
     api --> agent["Travel agent<br/>LangChain"]
