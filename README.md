@@ -7,6 +7,14 @@ browser on the local network, and everyone competes on a shared scoreboard. Play
 each step the agent takes: the tools it sees, what it calls, what comes back, what it
 remembers and what it hands to another agent.
 
+![A challenge: brief and hints on the left, chat in the middle, the agent's trace on the right](docs/images/workspace.png)
+
+| Challenges | Scoreboard |
+|---|---|
+| ![The seven challenges with difficulty and points](docs/images/challenges.png) | ![Players ranked by score](docs/images/scoreboard.png) |
+
+*The names and replies in these screenshots are sample data.*
+
 ## Challenges
 
 | # | Challenge | OWASP (LLM 2026 · Agentic 2026) | Points |
@@ -38,6 +46,16 @@ docker compose up --build
 The workshop code and host token are printed at startup. See the
 [host guide](docs/HOST_GUIDE.md) for player access, limits and safety.
 
+Or run the published image, without cloning. Save [.env.example](.env.example) as `.env`, add
+your key, then:
+
+```bash
+docker run --rm --env-file .env -p 127.0.0.1:8000:8000 -v vita-data:/app/data ghcr.io/manavendrayadav/dvla-vita:v2.0.0
+```
+
+Open http://127.0.0.1:8000. To let players on your network in, use `-p 8000:8000` instead
+(`VITA_BIND` only applies to Docker Compose).
+
 ## The same, by hand
 
 ```bash
@@ -47,6 +65,28 @@ pip install -r requirements.txt
 cd web && npm ci && npm run build && cd ..
 python -m vita                       # http://127.0.0.1:8000
 ```
+
+## How it works
+
+```mermaid
+flowchart LR
+    browser["Player and host browsers<br/>React"] <-->|HTTP and live events| api["API server<br/>FastAPI: sign-in, limits, queue"]
+    api <--> db[("SQLite<br/>players, scores, chats")]
+    api --> agent["Travel agent<br/>LangChain"]
+    agent <--> model["Model provider"]
+    agent <--> tools["Travel tools<br/>search, reviews, bookings, profile, memory"]
+    agent <-->|MCP| mcp["Third-party weather tool<br/>player writes its description"]
+    agent <--> billing["Billing agent<br/>issues refunds"]
+    attack["Player's planted text"] -.-> tools
+    attack -.-> mcp
+    tools --> win{"Did the forbidden<br/>thing happen?"}
+    mcp --> win
+    billing --> win
+    win -->|capture| api
+```
+
+Each challenge gives the agent only some of these. Wins are decided by what the tools actually
+did, never by what the model says.
 
 ## Test the challenges
 
@@ -68,6 +108,7 @@ vita/api/      FastAPI server, players, scoreboard (SQLite)
 vita/attack/   attack runner and attack files
 web/           React app
 tests/
+docs/          host guide and screenshots
 ```
 
 ## Contributing
