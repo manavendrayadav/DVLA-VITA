@@ -25,6 +25,11 @@ can be replayed with its defense switched on. Solutions are in
 
 ## Run a workshop
 
+Run `.\start.ps1` (Windows) or `./start.sh` (Linux, macOS). The first run creates `.env`; add a
+model API key to it and run again. It needs Python 3.12 and Node 24.
+
+With Docker instead:
+
 ```bash
 cp .env.example .env    # add a model and its key; VITA_BIND=0.0.0.0 to let players in
 docker compose up --build
@@ -33,9 +38,7 @@ docker compose up --build
 The workshop code and host token are printed at startup. See the
 [host guide](docs/HOST_GUIDE.md) for player access, limits and safety.
 
-## Run without Docker
-
-Needs Python 3.12 and Node 24.
+## The same, by hand
 
 ```bash
 python -m venv .venv
