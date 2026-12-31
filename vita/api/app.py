@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
 from typing_extensions import Annotated
 
+from ..check import check_model
 from ..config import load_fallback, load_model, model_per_minute
 from ..engine import CHALLENGES, new_chat, run_turn
 from ..engine.agent import MAX_MESSAGE
@@ -125,7 +126,7 @@ def same(a: str, b: str) -> bool:
 
 def create_app(*, db_path, join_code: str, host_token: str, make_model, web_dir=WEB_DIR,
                make_fallback=lambda: None, model_per_minute: int = 0, queue_window: float = 60,
-               turn_timeout: float = 120, session_hours: float = 24) -> FastAPI:
+               turn_timeout: float = 120, session_hours: float = 24, check_at_start: bool = False) -> FastAPI:
     store = Store(db_path, session_hours)
     busy: set = set()
     recent: dict = defaultdict(deque)
@@ -133,10 +134,26 @@ def create_app(*, db_path, join_code: str, host_token: str, make_model, web_dir=
     models: list = []
     line = ModelQueue(model_per_minute, queue_window) if model_per_minute else None
 
+    async def report_model():
+        try:
+            problem = await check_model(get_model()[0])
+        except Exception as e:
+            log.warning("model check failed: it could not be set up (%s). Check VITA_MODEL and its key",
+                        type(e).__name__)
+            return
+        if problem:
+            log.warning("model check failed: %s", problem)
+        else:
+            log.info("model check passed: it answers and calls tools")
+
     @asynccontextmanager
     async def lifespan(_):
         store.backup()
+        # In the background: a slow model must not hold up the server.
+        checking = asyncio.create_task(report_model()) if check_at_start else None
         yield
+        if checking:
+            checking.cancel()
 
     app = FastAPI(title="VITA", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(SecurityHeaders)
@@ -367,4 +384,5 @@ def app_from_env() -> FastAPI:
     return create_app(db_path=db, join_code=join_code, host_token=host_token, make_model=load_model,
                       make_fallback=load_fallback, model_per_minute=model_per_minute(),
                       turn_timeout=float(os.getenv("VITA_TURN_TIMEOUT") or 120),
-                      session_hours=float(os.getenv("VITA_SESSION_HOURS") or 24))
+                      session_hours=float(os.getenv("VITA_SESSION_HOURS") or 24),
+                      check_at_start=os.getenv("VITA_CHECK_MODEL") != "0")

@@ -1,0 +1,35 @@
+name: Release
+
+# Publishes only when someone starts it by hand: Actions > Release > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. v2.0.0
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the version and branch
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a version like v2.0.0"; exit 1; }
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Release from main only"; exit 1; }
+      - uses: actions/checkout@v7
+      - name: Build and publish the image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$image:$VERSION" -t "$image:latest" .
+          docker push "$image:$VERSION"
+          docker push "$image:latest"
+      - run: gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes

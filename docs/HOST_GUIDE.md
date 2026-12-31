@@ -23,6 +23,11 @@ the per-minute limit (18 by default), so a full room waits instead of seeing err
 players sending at once, the last one waits several minutes. The daily limit is not tracked.
 Free providers may also log what is sent, so tell players not to type anything personal.
 
+## Before players arrive
+
+At startup VITA asks the model for one tool call and logs `model check passed` or
+`model check failed` with the reason. `VITA_CHECK_MODEL=0` skips it.
+
 ## When the model is slow or failing
 
 - Players see their place in line. Time in line does not count against the turn.
@@ -90,6 +95,17 @@ caddy reverse-proxy --from vita.local --to 127.0.0.1:8000
 
 Players' browsers must trust the certificate (`caddy trust` covers only your own machine). Set
 `VITA_PUBLIC_URL` to the HTTPS address so the join link uses it.
+
+## Releases
+
+`Actions > Release > Run workflow` on `main`, with a version such as `v2.0.0`, publishes a container
+image to GitHub's registry and a GitHub release. Nothing is published any other way. A new image
+is private until you change its visibility in the repository's package settings.
+
+## Rehearse first
+
+Automated tests and a load script are not people. Before a real workshop, have three to five
+people join from their own devices and play, and watch for where they get stuck.
 
 ## Safety
 

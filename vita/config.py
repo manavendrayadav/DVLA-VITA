@@ -14,6 +14,18 @@ def model_name() -> str:
     return os.getenv("VITA_MODEL") or DEFAULT_MODEL
 
 
+KEY_NAMES = {"openai": ("OPENAI_API_KEY",), "google_genai": ("GOOGLE_API_KEY", "GEMINI_API_KEY")}
+
+
+def missing_key() -> str | None:
+    """What to add to .env if a chosen model has no key."""
+    for name in (model_name(), os.getenv("VITA_FALLBACK_MODEL")):
+        keys = KEY_NAMES.get((name or "").split(":")[0])
+        if keys and not any(os.getenv(key) for key in keys):
+            return f"No API key for {name}. Add {keys[0]} to the .env file (see .env.example)."
+    return None
+
+
 def model_per_minute() -> int:
     """Model calls a minute for the whole workshop; 0 means no queue. OpenRouter's free
     models allow 20, so they default to a little under."""
