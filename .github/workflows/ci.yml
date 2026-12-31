@@ -36,6 +36,7 @@ jobs:
           OPENAI_API_KEY: not-a-real-key
           VITA_CHECK_MODEL: "0"
         run: |
+          cp .env.example .env    # without it the script creates one and stops
           ./start.sh &
           curl -fsS --retry 90 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/healthz
 
