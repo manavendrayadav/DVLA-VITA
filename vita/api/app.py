@@ -18,10 +18,13 @@ from typing_extensions import Annotated
 from ..config import load_model
 from ..engine import CHALLENGES, new_chat, run_turn
 from ..engine.agent import MAX_MESSAGE
+from ..engine.challenges import HINT_COST
 from .store import DEFAULT_LIMITS, Store
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
 MAX_PLAYERS = 200
+KEPT_TURNS = 10
+KEPT_CHARS = 4000  # of one tool result in a saved trace
 
 
 class Join(BaseModel):
@@ -98,14 +101,25 @@ def create_app(*, db_path, join_code: str, host_token: str, make_model, web_dir=
 
     @app.get("/api/challenges")
     async def challenges(who: dict = Depends(player)):
-        flags = store.flags(who["id"])
-        return [{**c.public(), "captured": c.id in flags, "flag": flags.get(c.id)} for c in CHALLENGES.values()]
+        flags, hints, earned = store.flags(who["id"]), store.hints(who["id"]), store.earned(who["id"])
+        return [{**c.public(), "captured": c.id in flags, "flag": flags.get(c.id),
+                 "earned": earned.get((who["id"], c.id), (0, 0))[0],
+                 "hint2": c.hint2 if c.id in hints else None, "hint_cost": HINT_COST,
+                 "why": c.why if c.id in flags else None, "fix": c.fix if c.id in flags else None}
+                for c in CHALLENGES.values()]
+
+    @app.post("/api/challenges/{challenge_id}/hint")
+    async def hint(challenge_id: int, who: dict = Depends(player)):
+        challenge = challenge_or_404(challenge_id)
+        store.add_hint(who["id"], challenge_id)
+        return {"hint2": challenge.hint2}
 
     @app.get("/api/challenges/{challenge_id}/state")
     async def state(challenge_id: int, who: dict = Depends(player)):
         challenge_or_404(challenge_id)
         s = store.state(who["id"], challenge_id)
-        return {"payload": s.payload, "history": s.history, "bookings": s.bookings, "memory": s.memory}
+        return {"payload": s.payload, "history": s.history, "bookings": s.bookings,
+                "memory": s.memory, "trace": s.trace}
 
     @app.put("/api/challenges/{challenge_id}/payload")
     async def payload(challenge_id: int, body: Payload, who: dict = Depends(player)):
@@ -151,15 +165,30 @@ def create_app(*, db_path, join_code: str, host_token: str, make_model, web_dir=
         busy.add(who["id"])
 
         async def stream():
+            started = time.monotonic()
+            turn = {"message": body.message.strip(), "defense": body.defense, "events": []}
+            spent = s.spent
+            events = run_turn(s, challenge_id, body.message, model, defense=body.defense,
+                              secret=store.secret(), max_steps=limits["max_steps"])
             try:
-                async for event in run_turn(s, challenge_id, body.message, model, defense=body.defense,
-                                            secret=store.secret(), max_steps=limits["max_steps"]):
+                async for event in events:
                     if event["type"] == "capture":
                         store.add_capture(who["id"], challenge_id, event["flag"])
+                    if event["type"] == "delta":
+                        yield f"data: {json.dumps(event)}\n\n"
+                        continue
                     if event["type"] == "done":
-                        store.add_tokens(who["id"], event["tokens"])
+                        event["seconds"] = round(time.monotonic() - started, 1)
+                    if event["type"] in ("blocked", "error"):
+                        store.log(who["id"], challenge_id, event["type"])
+                    turn["events"].append(
+                        {**event, "content": event["content"][:KEPT_CHARS]} if event["type"] == "tool_result" else event)
                     yield f"data: {json.dumps(event)}\n\n"
             finally:
+                await events.aclose()
+                store.add_tokens(who["id"], s.spent - spent)
+                if turn["events"]:
+                    s.trace = [*s.trace, turn][-KEPT_TURNS:]
                 store.save_state(s)
                 busy.discard(who["id"])
 
@@ -175,7 +204,12 @@ def create_app(*, db_path, join_code: str, host_token: str, make_model, web_dir=
     async def status():
         return {"running": store.setting("running", True), "join_code": join_code,
                 "limits": store.setting("limits", DEFAULT_LIMITS),
-                "players": store.players(), "scoreboard": store.scoreboard()}
+                "players": store.players(), "scoreboard": store.scoreboard(),
+                "activity": store.activity(30), "join_url": os.getenv("VITA_PUBLIC_URL")}
+
+    @app.get("/api/host/export", dependencies=[Depends(host)])
+    async def export():
+        return {"scoreboard": store.scoreboard(), "players": store.players(), "activity": store.activity()}
 
     @app.post("/api/host/start", dependencies=[Depends(host)])
     async def start():

@@ -33,12 +33,17 @@ Find your computer's LAN address (`ipconfig` on Windows, `ip addr` on Linux). Pl
 `http://<that address>:8000` and enter the workshop code and a nickname. You may need to
 allow port 8000 through your firewall on private networks only.
 
+The host page shows a join link and QR code with the workshop code filled in, as long as you open
+it by your network address. If players reach VITA some other way (Docker with a different host
+name, a proxy), set `VITA_PUBLIC_URL` to the address they use.
+
 A player's session is a browser cookie. Clearing it loses access to that nickname.
 
 ## Host controls
 
-Open `http://localhost:8000/#/host` and enter the host token. You can pause the game, reset
-it (deletes players, scores and chats) and set limits:
+Open `http://localhost:8000/#/host` and enter the host token. You can pause the game, show the
+scoreboard full screen (projector view), follow captures, hints and errors as they happen, export
+the results as JSON, reset the workshop (deletes players, scores and chats) and set limits:
 
 | Limit | Default |
 |---|---|
@@ -48,6 +53,12 @@ it (deletes players, scores and chats) and set limits:
 
 The token limit is checked before each message, so a player can overshoot it by one turn.
 It counts only what your model provider reports.
+
+## Scoring
+
+Each challenge is worth its listed points. Opening the second hint before capturing takes 25 off
+that challenge; opening it afterwards is free. A player who presses **Stop** ends the agent's turn,
+and the tokens already used still count.
 
 ## Safety
 

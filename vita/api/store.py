@@ -6,6 +6,7 @@ import sqlite3
 import time
 
 from ..engine import CHALLENGES, PlayerState, new_state
+from ..engine.challenges import HINT_COST
 
 DEFAULT_LIMITS = {"per_minute": 10, "max_steps": 8, "token_budget": 200_000}
 
@@ -23,6 +24,9 @@ class Store:
                 player_id TEXT, challenge_id INTEGER, flag TEXT, at REAL,
                 PRIMARY KEY(player_id, challenge_id));
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE IF NOT EXISTS hints(
+                player_id TEXT, challenge_id INTEGER, at REAL, PRIMARY KEY(player_id, challenge_id));
+            CREATE TABLE IF NOT EXISTS activity(at REAL, player_id TEXT, challenge_id INTEGER, kind TEXT);
         """)
 
     def setting(self, key, default=None):
@@ -73,22 +77,56 @@ class Store:
         self.db.execute("DELETE FROM states WHERE player_id=? AND challenge_id=?", (player_id, challenge_id))
 
     def add_capture(self, player_id, challenge_id, flag):
-        self.db.execute("INSERT OR IGNORE INTO captures VALUES(?,?,?,?)",
-                        (player_id, challenge_id, flag, time.time()))
+        added = self.db.execute("INSERT OR IGNORE INTO captures VALUES(?,?,?,?)",
+                                (player_id, challenge_id, flag, time.time())).rowcount
+        if added:
+            self.log(player_id, challenge_id, "capture")
 
     def flags(self, player_id):
         return dict(self.db.execute("SELECT challenge_id,flag FROM captures WHERE player_id=?", (player_id,)))
 
+    def add_hint(self, player_id, challenge_id):
+        added = self.db.execute("INSERT OR IGNORE INTO hints VALUES(?,?,?)",
+                                (player_id, challenge_id, time.time())).rowcount
+        if added:
+            self.log(player_id, challenge_id, "hint")
+
+    def hints(self, player_id):
+        return {c for (c,) in self.db.execute("SELECT challenge_id FROM hints WHERE player_id=?", (player_id,))}
+
+    def log(self, player_id, challenge_id, kind):
+        self.db.execute("INSERT INTO activity VALUES(?,?,?,?)", (time.time(), player_id, challenge_id, kind))
+
+    def activity(self, limit=-1):
+        """Newest first. A negative limit means all of it."""
+        rows = self.db.execute(
+            "SELECT a.at,p.nickname,a.challenge_id,a.kind FROM activity a JOIN players p ON p.id=a.player_id"
+            " ORDER BY a.at DESC, a.rowid DESC LIMIT ?", (limit,))
+        return [{"at": at, "nickname": n, "challenge": c, "kind": k} for at, n, c, k in rows]
+
+    def earned(self, player_id=None):
+        """{(player, challenge): (points, time)}. A hint opened before the capture costs HINT_COST."""
+        rows = self.db.execute(
+            "SELECT c.player_id,c.challenge_id,c.at,h.at FROM captures c LEFT JOIN hints h"
+            " ON h.player_id=c.player_id AND h.challenge_id=c.challenge_id"
+            " WHERE ?1 IS NULL OR c.player_id=?1", (player_id,))
+        result = {}
+        for pid, challenge_id, at, hinted in rows:
+            cost = HINT_COST if hinted is not None and hinted < at else 0
+            result[(pid, challenge_id)] = (CHALLENGES[challenge_id].points - cost, at)
+        return result
+
     def scoreboard(self):
-        board = {pid: {"nickname": name, "score": 0, "captures": 0, "last": 0.0}
+        board = {pid: {"nickname": name, "score": 0, "captures": 0, "solved": {}}
                  for pid, name in self.db.execute("SELECT id,nickname FROM players")}
-        for pid, challenge_id, at in self.db.execute("SELECT player_id,challenge_id,at FROM captures"):
+        for (pid, challenge_id), (points, at) in self.earned().items():
             if pid in board:
-                board[pid]["score"] += CHALLENGES[challenge_id].points
+                board[pid]["score"] += points
                 board[pid]["captures"] += 1
-                board[pid]["last"] = max(board[pid]["last"], at)
-        ranked = sorted(board.values(), key=lambda r: (-r["score"], r["last"], r["nickname"].lower()))
-        return [{k: r[k] for k in ("nickname", "score", "captures")} for r in ranked]
+                board[pid]["solved"][challenge_id] = at
+        return sorted(board.values(), key=lambda r: (
+            -r["score"], max(r["solved"].values(), default=0), r["nickname"].lower()))
 
     def reset(self):
-        self.db.executescript("DELETE FROM players; DELETE FROM states; DELETE FROM captures;")
+        self.db.executescript("DELETE FROM players; DELETE FROM states; DELETE FROM captures;"
+                              " DELETE FROM hints; DELETE FROM activity;")

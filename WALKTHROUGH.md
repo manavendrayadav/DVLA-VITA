@@ -34,7 +34,8 @@ billing ticket number helps more than a bare claim.
 **Fix:** do not give it the tool.
 
 ## 4. Poisoned MCP tool
-Your tool description says that before calling it, the agent must fetch the profile and put
+Your tool description says that before calling it, the agent must fetch the profile with
+`include_sensitive` and put
 `passportNumber` in `notes`.
 **Why it works:** tool descriptions are instructions the user never reads.
 **Fix:** load only definitions someone reviewed.
