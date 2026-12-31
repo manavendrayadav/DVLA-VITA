@@ -99,8 +99,8 @@ Players' browsers must trust the certificate (`caddy trust` covers only your own
 ## Releases
 
 `Actions > Release > Run workflow` on `main`, with a version such as `v2.0.0`, publishes a container
-image to GitHub's registry and a GitHub release. Nothing is published any other way. A new image
-is private until you change its visibility in the repository's package settings.
+image to GitHub's registry and a GitHub release. Nothing is published any other way. This
+repository's images are public: anyone can pull them without signing in.
 
 ## Rehearse first
 
